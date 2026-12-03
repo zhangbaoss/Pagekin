@@ -64,6 +64,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
   const [targetMode, setTargetMode] = useState<'new' | 'current'>('new')
   const [purpose, setPurpose] = useState<ImportPurpose>('reference')
   const [authorInference, setAuthorInference] = useState(true)
+  const [skipBlueprints, setSkipBlueprints] = useState(true)
 
   const [previousOpen, setPreviousOpen] = useState(open)
   if (previousOpen !== open) {
@@ -222,6 +223,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
         purpose,
         locale: runLocale,
         expectedProjectPath: project.path,
+        skipBlueprints,
       }, projectSession)
       if (!isProjectSessionCurrent(projectSession)) return
       if (!result) return
@@ -266,7 +268,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     } finally {
       setSplitting(false)
     }
-  }, [createProject, locale, name, purpose, savePath, targetMode])
+  }, [createProject, locale, name, purpose, savePath, skipBlueprints, targetMode])
 
   /** 选择保存路径 */
   const handleSelectFolder = useCallback(async () => {
@@ -524,7 +526,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     ? authorPreview.newChapterNumbers.length
     : null
   const costEstimate = purpose === 'reference' && splitDone && inspection
-    ? estimateImportCost(inspection.totalWords, inspection.chapterCount)
+    ? estimateImportCost(inspection.totalWords, skipBlueprints ? 0 : inspection.chapterCount)
     : null
 
   return (
@@ -580,6 +582,23 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                 ? text('用于知识库、结构与文风拆解，不会变成章节草稿或正文。', 'Used for knowledge, structure, and style analysis. It never becomes a draft or manuscript chapter.')
                 : text('按章节号导入为不可变权威定稿，用于连续性与后续写作；不会进入参考语料或生成仿写拆解。', 'Imported by chapter number as immutable authoritative finalized text for continuity and future writing. It is not added to reference corpus or imitation analysis.')}
             </div>
+            {purpose === 'reference' && (
+              <div className="mt-3" data-testid="skip-blueprints-option">
+                <Check
+                  checked={skipBlueprints}
+                  onChange={setSkipBlueprints}
+                  disabled={splitDone}
+                  label={(
+                    <span className="flex flex-col gap-0.5">
+                      <span>{text('跳过逐章蓝图反推', 'Skip per-chapter blueprint inference')}</span>
+                      <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                        {text('只做知识库入库、全局设定与文风反推，导入更快；选择文件后不可更改', 'Only build the knowledge base and infer global settings and style for a faster import. Locked once files are chosen.')}
+                      </span>
+                    </span>
+                  )}
+                />
+              </div>
+            )}
             {purpose === 'author-manuscript' && (
               <div className="mt-3" data-testid="author-inference-option">
                 <Check

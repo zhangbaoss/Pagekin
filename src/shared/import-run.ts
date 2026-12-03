@@ -30,14 +30,15 @@ export type ImportRunStatus = 'ready' | 'running' | 'failed' | 'cancelled' | 'co
 
 const IMPORT_STAGE_PLANS = {
   reference: ['knowledge', 'global', 'style', 'blueprints', 'refresh', 'completed'],
+  referenceWithoutBlueprints: ['knowledge', 'global', 'style', 'refresh', 'completed'],
   author: ['author-commit', 'author-publish', 'author-postprocess', 'refresh', 'completed'],
   authorWithInference: [
     'author-commit', 'author-publish', 'author-postprocess', 'global', 'style', 'blueprints', 'refresh', 'completed',
   ],
 } as const satisfies Record<string, readonly ImportRunStage[]>
 
-export function importStagesFor(run: { purpose: ImportPurpose; authorInference?: boolean }): readonly ImportRunStage[] {
-  if (run.purpose === 'reference') return IMPORT_STAGE_PLANS.reference
+export function importStagesFor(run: { purpose: ImportPurpose; authorInference?: boolean; skipBlueprints?: boolean }): readonly ImportRunStage[] {
+  if (run.purpose === 'reference') return run.skipBlueprints ? IMPORT_STAGE_PLANS.referenceWithoutBlueprints : IMPORT_STAGE_PLANS.reference
   return run.authorInference ? IMPORT_STAGE_PLANS.authorWithInference : IMPORT_STAGE_PLANS.author
 }
 
@@ -242,6 +243,7 @@ export interface ImportRunBeginParsingRequest {
   legacyCollectionFingerprint?: string
   sourceDisplay: ImportSourceDisplayMetadata[]
   locale: ImportRunLocale
+  skipBlueprints?: boolean
 }
 
 export type ImportChapterTargetStatus = 'new' | 'duplicate' | 'conflict'
@@ -290,6 +292,7 @@ export interface ImportNovelFileSelectionRequest {
   purpose: ImportPurpose
   locale: ImportRunLocale
   expectedProjectPath: string
+  skipBlueprints?: boolean
 }
 
 export interface ImportRunSnapshot {
@@ -300,6 +303,7 @@ export interface ImportRunSnapshot {
   manifestFingerprint?: string
   authorityFingerprint?: string
   authorInference?: boolean
+  skipBlueprints?: boolean
   sourceDisplay: ImportSourceDisplayMetadata[]
   unfinishedSourceDisplay?: ImportSourceDisplayMetadata[]
   locale: ImportRunLocale

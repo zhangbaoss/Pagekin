@@ -394,6 +394,7 @@ export function registerImportController(
               const parsingRun = ImportRunRepository.beginParsing({
                 runId: structuredRequest.runId,
                 purpose: structuredRequest.purpose,
+                skipBlueprints: structuredRequest.skipBlueprints === true,
                 sourceFingerprint: resolvedIdentity.sourceFingerprint,
                 sourceIds: resolvedIdentity.sourceIds,
                 sourceFingerprints: resolvedIdentity.sourceFingerprints,

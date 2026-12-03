@@ -204,10 +204,11 @@ const IMPORT_RUN_STAGE_VALUES = new Set<ImportRunStage>([
  */
 const RUN_OPTION_STAGE = 'prepared'
 const AUTHOR_INFERENCE_LEDGER = { stage: RUN_OPTION_STAGE, batchId: 'author-inference', effectKey: 'option:author-inference' } as const
+const SKIP_BLUEPRINTS_LEDGER = { stage: RUN_OPTION_STAGE, batchId: 'skip-blueprints', effectKey: 'option:skip-blueprints' } as const
 
 /** 完成只能走 complete()，所以 refresh 之后没有可推进的阶段。 */
 function nextStageForRun(row: ImportRunRow, stage: ImportRunStage): ImportRunStage | undefined {
-  const plan = importStagesFor({ purpose: row.purpose, authorInference: readAuthorInference(row.id) })
+  const plan = importStagesFor({ purpose: row.purpose, authorInference: readAuthorInference(row.id), skipBlueprints: readSkipBlueprints(row.id) })
   const next = plan[plan.indexOf(stage) + 1]
   return plan.includes(stage) && next !== 'completed' ? next : undefined
 }
@@ -736,6 +737,7 @@ function rowToSnapshot(row: ImportRunRow): ImportRunSnapshot {
       ...(row.authority_fingerprint ? { authorityFingerprint: row.authority_fingerprint } : {}),
       authorInference: readAuthorInference(row.id),
     } : {}),
+    ...(row.purpose === 'reference' ? { skipBlueprints: readSkipBlueprints(row.id) } : {}),
     sourceDisplay: parseJson<ImportSourceDisplayMetadata[]>(row.source_display_json, []),
     unfinishedSourceDisplay: unfinishedSourceDisplay(row.id),
     locale: row.locale,
@@ -928,12 +930,26 @@ function readAuthorInference(runId: string): boolean {
     .get(runId, AUTHOR_INFERENCE_LEDGER.stage, AUTHOR_INFERENCE_LEDGER.batchId))
 }
 
+function readSkipBlueprints(runId: string): boolean {
+  if (!hasEffectLedger()) return false
+  return Boolean(db().prepare('SELECT 1 FROM import_effect_ledger WHERE run_id=? AND stage=? AND batch_id=?')
+    .get(runId, SKIP_BLUEPRINTS_LEDGER.stage, SKIP_BLUEPRINTS_LEDGER.batchId))
+}
+
 // evidence_kind 只能取 M04 的四个值；legacy-checkpoint 是现有直接检查点（无收据）用的那个，校验也认它。
 function recordAuthorInference(runId: string, effectNamespace: string): void {
   db().prepare(`INSERT INTO import_effect_ledger(
     run_id,stage,batch_id,effect_namespace,effect_key,state,evidence_kind,diagnostic_code
   ) VALUES(?,?,?,?,?,'complete','legacy-checkpoint','')`).run(
     runId, AUTHOR_INFERENCE_LEDGER.stage, AUTHOR_INFERENCE_LEDGER.batchId, effectNamespace, AUTHOR_INFERENCE_LEDGER.effectKey,
+  )
+}
+
+function recordSkipBlueprints(runId: string, effectNamespace: string): void {
+  db().prepare(`INSERT INTO import_effect_ledger(
+    run_id,stage,batch_id,effect_namespace,effect_key,state,evidence_kind,diagnostic_code
+  ) VALUES(?,?,?,?,?,'complete','legacy-checkpoint','')`).run(
+    runId, SKIP_BLUEPRINTS_LEDGER.stage, SKIP_BLUEPRINTS_LEDGER.batchId, effectNamespace, SKIP_BLUEPRINTS_LEDGER.effectKey,
   )
 }
 
@@ -1728,6 +1744,7 @@ export class ImportRunRepository {
         JSON.stringify(sourceDisplay),
         candidate.locale,
       )
+      if (candidate.skipBlueprints) recordSkipBlueprints(runId, `import:${candidate.purpose}:${runId}`)
       const insertSource = db().prepare(`
         INSERT INTO import_run_sources (
           run_id, source_index, source_id, source_fingerprint, legacy_source_fingerprint, display_json
